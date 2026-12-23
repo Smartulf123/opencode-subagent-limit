@@ -14,7 +14,7 @@ Works in the **OpenCode CLI and the OpenCode desktop app**, on Windows, macOS an
 
 ## Install
 
-Needs OpenCode 2.6 or newer.
+Needs OpenCode 2.2 or newer. Tested with 2.2.5 and 2.6.7.
 
 ```bash
 opencode plugin add opencode-subagent-limit
