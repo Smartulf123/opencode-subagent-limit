@@ -1,0 +1,47 @@
+{
+  "name": "opencode-subagent-limit",
+  "version": "0.1.0",
+  "description": "Limit how many OpenCode subagents run at the same time. Extra subagents wait in a queue and start when a slot frees up. Works in the OpenCode CLI and the desktop app.",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "subagent",
+    "subagents",
+    "concurrency",
+    "rate-limit",
+    "queue",
+    "parallel"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Smartulf123/opencode-subagent-limit.git"
+  },
+  "homepage": "https://github.com/Smartulf123/opencode-subagent-limit#readme",
+  "bugs": "https://github.com/Smartulf123/opencode-subagent-limit/issues",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "opencode": ">=2.6.0"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc -p .",
+    "e2e": "bun scripts/e2e.ts"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.6.0"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.6.7",
+    "@types/bun": "latest",
+    "typescript": "^5.9.3"
+  }
+}
