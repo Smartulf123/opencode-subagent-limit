@@ -65,8 +65,9 @@ const plugin: Plugin.Plugin = {
         try {
           if (event.type === STARTED) {
             // Only subagents count; top-level sessions are what the people at the keyboard started.
-            if ((await parentOf(sessionID)) === null) continue
-            limiter.started(sessionID, await poolOf(sessionID))
+            const parent = await parentOf(sessionID)
+            if (parent === null) continue
+            limiter.started(sessionID, await poolOf(sessionID), parent)
           } else {
             limiter.ended(sessionID)
             if (event.type === "session.deleted") parents.delete(sessionID)

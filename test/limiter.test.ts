@@ -97,6 +97,30 @@ describe("Limiter", () => {
     expect(limiter.inUse("all")).toBe(0)
   })
 
+  test("a child that starts before its call returns is counted once, not twice", async () => {
+    const limiter = new Limiter(2)
+    const a = track(limiter.acquire("all", "root"))
+    await tick()
+    limiter.started("child-a", "all", "root")
+    expect(limiter.inUse("all")).toBe(1)
+    const b = track(limiter.acquire("all", "root"))
+    await tick()
+    expect(b.ticket).toBeDefined()
+    a.ticket!.claim("child-a")
+    expect(limiter.inUse("all")).toBe(2)
+  })
+
+  test("a call that returns only after its child finished leaves no slot behind", async () => {
+    // Older OpenCode versions run the subagent tool until the child is done.
+    const limiter = new Limiter(1)
+    const a = track(limiter.acquire("all", "root"))
+    await tick()
+    limiter.started("child-a", "all", "root")
+    limiter.ended("child-a")
+    a.ticket!.claim("child-a")
+    expect(limiter.inUse("all")).toBe(0)
+  })
+
   test("children the limiter did not let through still take up slots", async () => {
     const limiter = new Limiter(1)
     limiter.started("woken-child", "all")

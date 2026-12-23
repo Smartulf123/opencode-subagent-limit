@@ -17,6 +17,13 @@ export interface Ticket {
   release(): void
 }
 
+interface Reservation {
+  readonly pool: string
+  readonly requester: string
+  /** Marks the ticket as settled when its child turns up before the call returns. */
+  readonly settle: () => void
+}
+
 interface Waiter {
   readonly pool: string
   readonly requester: string
@@ -41,8 +48,8 @@ export class Limiter {
   private readonly busy = new Map<string, string>()
   /** Children that have been seen working (an execution started), as opposed to only claimed. */
   private readonly confirmed = new Set<string>()
-  /** Slots handed to calls whose child is not known yet. */
-  private readonly reserved = new Map<symbol, string>()
+  /** Slots handed to calls whose child is not known yet, with the session that asked for them. */
+  private readonly reserved = new Map<symbol, Reservation>()
   private readonly waiting: Waiter[] = []
   /** When each session last started and stopped working, to settle a claim that arrives after the fact. */
   private readonly startedAt = new Map<string, number>()
@@ -71,7 +78,7 @@ export class Limiter {
   inUse(pool: string) {
     let count = 0
     for (const value of this.busy.values()) if (value === pool) count++
-    for (const value of this.reserved.values()) if (value === pool) count++
+    for (const value of this.reserved.values()) if (value.pool === pool) count++
     return count
   }
 
@@ -92,7 +99,7 @@ export class Limiter {
     if (signal?.aborted) return Promise.reject(new AbortedError())
     const since = this.now()
     if (!this.waiting.some((waiter) => waiter.pool === pool) && this.inUse(pool) < this.max)
-      return Promise.resolve(this.admit(pool, since))
+      return Promise.resolve(this.admit(pool, requester, since))
     return new Promise<Ticket>((resolve, reject) => {
       const onAbort = () => {
         const index = this.waiting.indexOf(waiter)
@@ -119,15 +126,25 @@ export class Limiter {
     })
   }
 
-  /** A child session started working. Children the plugin did not let through (follow-ups, re-wakes) count too. */
-  started(sessionID: string, pool: string) {
+  /**
+   * A child session started working. Children the plugin did not let through (follow-ups, re-wakes) count too.
+   * When the child's parent holds a slot that was let through but has no child yet, the child takes that slot
+   * instead of a second one, so a child that starts before its call returns is not counted twice.
+   */
+  started(sessionID: string, pool: string, parentID?: string) {
     this.startedAt.set(sessionID, this.now())
     this.confirmed.add(sessionID)
     this.clearTimer(sessionID)
-    if (!this.busy.has(sessionID)) {
-      this.busy.set(sessionID, pool)
-      this.onChange("started", { sessionID, pool, inUse: this.inUse(pool) })
-    }
+    if (this.busy.has(sessionID)) return
+    if (parentID !== undefined)
+      for (const [token, reservation] of this.reserved)
+        if (reservation.pool === pool && reservation.requester === parentID) {
+          this.reserved.delete(token)
+          reservation.settle()
+          break
+        }
+    this.busy.set(sessionID, pool)
+    this.onChange("started", { sessionID, pool, inUse: this.inUse(pool) })
   }
 
   /** A child session stopped working (finished, failed, was stopped or deleted). */
@@ -152,14 +169,14 @@ export class Limiter {
     this.timers.clear()
   }
 
-  private admit(pool: string, since: number): Ticket {
+  private admit(pool: string, requester: string, since: number): Ticket {
     const token = Symbol("slot")
-    this.reserved.set(token, pool)
+    let settled = false
+    this.reserved.set(token, { pool, requester, settle: () => (settled = true) })
     const admittedAt = this.now()
     const waited = admittedAt - since
     const busy = this.inUse(pool) - 1
     this.onChange("admitted", { pool, waited, inUse: this.inUse(pool) })
-    let settled = false
     return {
       waited,
       busy,
@@ -196,7 +213,7 @@ export class Limiter {
       if (next === undefined) return
       this.waiting.splice(this.waiting.indexOf(next), 1)
       next.cleanup()
-      next.resolve(this.admit(next.pool, next.since))
+      next.resolve(this.admit(next.pool, next.requester, next.since))
     }
   }
 
@@ -219,7 +236,7 @@ export class Limiter {
    * than leaving everything stuck.
    */
   private deadlockBreaker(pool: string, queue: Waiter[]) {
-    for (const value of this.reserved.values()) if (value === pool) return undefined
+    for (const value of this.reserved.values()) if (value.pool === pool) return undefined
     const holders = new Set([...this.busy].filter(([, value]) => value === pool).map(([sessionID]) => sessionID))
     if (holders.size === 0) return undefined
     const waitingRequesters = new Set(this.waiting.map((waiter) => waiter.requester))
