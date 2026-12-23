@@ -36,9 +36,6 @@
     "typecheck": "tsc -p .",
     "e2e": "bun scripts/e2e.ts"
   },
-  "peerDependencies": {
-    "@opencode/plugin": ">=2.2.0"
-  },
   "devDependencies": {
     "@opencode/plugin": "2.6.7",
     "@types/bun": "latest",

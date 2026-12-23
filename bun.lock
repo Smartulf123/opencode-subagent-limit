@@ -9,9 +9,6 @@
         "@types/bun": "latest",
         "typescript": "^5.9.3",
       },
-      "peerDependencies": {
-        "@opencode/plugin": ">=2.6.0",
-      },
     },
   },
   "packages": {
